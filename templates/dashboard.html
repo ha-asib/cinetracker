@@ -1,0 +1,23 @@
+{% extends 'base.html' %}
+
+{% block title %}Dashboard — CineTracker{% endblock %}
+
+{% block content %}
+<div class="dashboard-card">
+    <h2>Welcome back, {{ username }}! 🎉</h2>
+    <p class="subtitle">You are logged into your Python + MySQL Media Database app.</p>
+
+    <div class="stats-grid">
+        <div class="stat-box">
+            <div class="stat-number">{{ films_count }}</div>
+            <div class="stat-label">Films Watched</div>
+        </div>
+        <div class="stat-box">
+            <div class="stat-number">{{ shows_count }}</div>
+            <div class="stat-label">TV Shows Watched</div>
+        </div>
+    </div>
+
+    <a href="/logout" class="btn-danger">Log Out</a>
+</div>
+{% endblock %}

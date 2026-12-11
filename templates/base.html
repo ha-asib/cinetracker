@@ -1,0 +1,32 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>{% block title %}CineTracker{% endblock %}</title>
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;600;700&display=swap" rel="stylesheet">
+    <link rel="stylesheet" href="{{ url_for('static', filename='style.css') }}">
+</head>
+<body>
+    <header class="navbar">
+        <div class="logo">🎬 <span>CineTracker</span></div>
+        <nav class="nav-links">
+            {% if session.get('username') %}
+                <a href="/dashboard" class="nav-item">Dashboard</a>
+                <a href="/logout" class="btn-secondary">Log Out</a>
+            {% else %}
+                <a href="/login" class="nav-item">Log In</a>
+                <a href="/signup" class="btn-primary-small">Sign Up</a>
+            {% endif %}
+        </nav>
+    </header>
+
+    <main class="page-wrapper">
+        {% block content %}{% endblock %}
+    </main>
+
+    <footer class="footer">
+        <p>&copy; 2026 CineTracker — Track & Discover Media</p>
+    </footer>
+</body>
+</html>
