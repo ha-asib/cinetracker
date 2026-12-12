@@ -11,7 +11,7 @@ DB_CONFIG = {
     'host': 'localhost',
     'user': 'root',         # Default XAMPP MySQL user
     'password': '',         # Default XAMPP MySQL password
-    'database': 'media_db'  # Change to your actual phpMyAdmin database name
+    'database': 'cinetracker'  # Change to your actual phpMyAdmin database name
 }
 
 def get_db_connection():
