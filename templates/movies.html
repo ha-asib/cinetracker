@@ -1,0 +1,61 @@
+{% extends 'base.html' %}
+
+{% block title %}Movie Diary — CineTracker{% endblock %}
+
+{% block content %}
+<div class="wide-card">
+    <div class="list-header">
+        <div>
+            <h2>Movie Diary</h2>
+            <p class="subtitle">{{ logs|length }} logged</p>
+        </div>
+        <a href="/movies/log" class="btn-primary-small">Log a movie</a>
+    </div>
+
+    {% with messages = get_flashed_messages(with_categories=true) %}
+        {% for category, message in messages %}
+            <div class="alert alert-{{ 'success' if category == 'success' else 'error' }}">{{ message }}</div>
+        {% endfor %}
+    {% endwith %}
+
+    {% if logs %}
+    <ul class="log-list">
+        {% for log in logs %}
+        <li class="log-item">
+            <div class="log-main">
+                <h3>{{ log.title }}</h3>
+                <p class="log-meta">
+                    Logged {{ log.logged_at.strftime('%b %d, %Y') }}
+                    {% if log.director_name %}· Directed by {{ log.director_name }}{% endif %}
+                    {% if log.runtime %}· {{ log.runtime }} min{% endif %}
+                </p>
+                {% if log.review %}<p class="log-review">{{ log.review }}</p>{% endif %}
+            </div>
+            <div class="log-side">
+                <div class="log-rating">
+                    {% if log.rating is not none %}
+                        <span class="stars" style="--pct: {{ (log.rating|float / 5 * 100)|round(0)|int }}%" role="img"
+                              aria-label="{{ '%g'|format(log.rating|float) }} out of 5 stars"></span>
+                        <span class="rating-num">{{ '%g'|format(log.rating|float) }}</span>
+                    {% else %}<span>No rating</span>{% endif %}
+                </div>
+                <div class="log-actions">
+                    <a href="/movies/{{ log.log_id }}/edit" class="link-action">Edit</a>
+                    <form method="POST" action="/movies/{{ log.log_id }}/delete"
+                          onsubmit="return confirm('Delete this log entry?');">
+                        <button type="submit" class="link-action link-danger">Delete</button>
+                    </form>
+                </div>
+            </div>
+        </li>
+        {% endfor %}
+    </ul>
+    {% else %}
+    <div class="empty-state">
+        <p>You haven't logged any movies yet.</p>
+        <a href="/movies/log" class="btn-submit">Log your first movie</a>
+    </div>
+    {% endif %}
+</div>
+{% endblock %}
+

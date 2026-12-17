@@ -13,6 +13,8 @@
         <nav class="nav-links">
             {% if session.get('username') %}
                 <a href="/dashboard" class="nav-item">Dashboard</a>
+                <a href="/movies" class="nav-item">Movie Diary</a>
+                <a href="/movies/log" class="btn-primary-small">Log a Movie</a>
                 <a href="/logout" class="btn-secondary">Log Out</a>
             {% else %}
                 <a href="/login" class="nav-item">Log In</a>
