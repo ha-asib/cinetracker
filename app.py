@@ -11,7 +11,8 @@ DB_CONFIG = {
     'host': 'localhost',
     'user': 'root',         # Default XAMPP MySQL user
     'password': '',         # Default XAMPP MySQL password
-    'database': 'cinetracker'  # Change to your actual phpMyAdmin database name
+    'database': 'media_db' , # Change to your actual phpMyAdmin database name
+    'use_pure': True
 }
 
 def get_db_connection():
@@ -127,6 +128,75 @@ def dashboard():
 def logout():
     session.pop('username', None)
     return redirect(url_for('login'))
+
+@app.route('/lists')
+def my_lists():
+    if 'username' not in session:
+        return redirect(url_for('login'))
+
+    lists = []
+    error = None
+    try:
+        conn = get_db_connection()
+        cursor = conn.cursor(dictionary=True)
+        cursor.execute(
+            "SELECT list_id, list_name, description, created_at "
+            "FROM User_List WHERE username = %s ORDER BY created_at DESC",
+            (session['username'],)
+        )
+        lists = cursor.fetchall()
+        cursor.close()
+        conn.close()
+    except mysql.connector.Error as err:
+        error = f"Database Error ({err.errno}): {err.msg}"
+
+    return render_template('lists.html', lists=lists, error=error)
+
+
+@app.route('/lists/create', methods=['POST'])
+def create_list():
+    if 'username' not in session:
+        return redirect(url_for('login'))
+
+    list_name = request.form.get('list_name', '').strip()
+    description = request.form.get('description', '').strip()
+
+    if list_name:
+        try:
+            conn = get_db_connection()
+            cursor = conn.cursor()
+            cursor.execute(
+                "INSERT INTO User_List (username, list_name, description) VALUES (%s, %s, %s)",
+                (session['username'], list_name, description)
+            )
+            conn.commit()
+            cursor.close()
+            conn.close()
+        except mysql.connector.Error:
+            pass
+
+    return redirect(url_for('my_lists'))
+
+
+@app.route('/lists/delete/<int:list_id>', methods=['POST'])
+def delete_list(list_id):
+    if 'username' not in session:
+        return redirect(url_for('login'))
+
+    try:
+        conn = get_db_connection()
+        cursor = conn.cursor()
+        cursor.execute(
+            "DELETE FROM User_List WHERE list_id = %s AND username = %s",
+            (list_id, session['username'])
+        )
+        conn.commit()
+        cursor.close()
+        conn.close()
+    except mysql.connector.Error:
+        pass
+
+    return redirect(url_for('my_lists'))
 
 if __name__ == '__main__':
     app.run(debug=True, host='127.0.0.1', port=5000)
