@@ -571,3 +571,59 @@ a:focus-visible, button:focus-visible, summary:focus-visible {
     font-weight: 700;
     color: var(--primary);
 }
+
+/* ---------- Users & following ---------- */
+.search-form {
+    display: flex;
+    gap: 10px;
+    margin-bottom: 20px;
+}
+
+.search-form input {
+    flex: 1;
+    min-width: 0;
+    padding: 10px 14px;
+    background-color: var(--input-bg);
+    border: 1px solid var(--border-color);
+    border-radius: 8px;
+    color: var(--text-main);
+    font-family: inherit;
+    font-size: 15px;
+}
+
+.search-form button, .follow-btn {
+    border: none;
+    cursor: pointer;
+    font-family: inherit;
+}
+
+.user-link {
+    color: var(--text-main);
+    font-weight: 600;
+    text-decoration: none;
+}
+
+.user-link:hover {
+    color: var(--primary);
+}
+
+.user-header {
+    margin-top: 28px;
+}
+
+.follow-columns {
+    margin: 20px 0 28px;
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 24px;
+    overflow-wrap: anywhere;
+}
+
+.follow-columns ul {
+    list-style: none;
+    margin-top: 10px;
+}
+
+.follow-columns li {
+    padding: 6px 0;
+}
