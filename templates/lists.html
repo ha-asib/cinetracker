@@ -1,38 +1,58 @@
-<!DOCTYPE html>
-<html>
-<head>
-    <title>My Lists</title>
-    <link rel="stylesheet" href="{{ url_for('static', filename='style.css') }}">
-</head>
-<body>
-    <h1>My Lists</h1>
-    <p><a href="{{ url_for('dashboard') }}">Back to dashboard</a></p>
+{% extends 'base.html' %}
 
-    {% if error %}<p style="color:red">{{ error }}</p>{% endif %}
+{% block title %}My Lists — CineTracker{% endblock %}
 
-    <h2>Create a new list</h2>
-    <form method="POST" action="{{ url_for('create_list') }}">
-        <input type="text" name="list_name" placeholder="List name" required><br>
-        <textarea name="description" placeholder="Description (optional)"></textarea><br>
-        <button type="submit">Create list</button>
+{% block content %}
+<div class="wide-card">
+    <div class="list-header">
+        <div>
+            <h2>My Lists</h2>
+            <p class="subtitle">{{ lists|length }} created</p>
+        </div>
+        <a href="{{ url_for('movie_search') }}" class="btn-primary-small">Search</a>
+    </div>
+
+    {% if error %}
+        <div class="alert alert-error">{{ error }}</div>
+    {% endif %}
+
+    <form method="POST" action="{{ url_for('create_list') }}" class="auth-form">
+        <div class="form-group">
+            <label for="list_name">New list</label>
+            <input type="text" id="list_name" name="list_name" placeholder="List name" required>
+        </div>
+        <div class="form-group">
+            <label for="description">Description</label>
+            <textarea id="description" name="description" rows="3" placeholder="Optional"></textarea>
+        </div>
+        <button type="submit" class="btn-submit">Create list</button>
     </form>
 
-    <h2>Your lists</h2>
     {% if lists %}
-        <ul>
+    <ul class="log-list">
         {% for l in lists %}
-            <li>
-                <strong><a href="{{ url_for('list_detail', list_id=l.list_id) }}">{{ l.list_name }}</a></strong>
-                {% if l.description %} - {{ l.description }}{% endif %}
-                <a href="{{ url_for('list_detail', list_id=l.list_id) }}"><button type="button">Add movies</button></a>
-                <form method="POST" action="{{ url_for('delete_list', list_id=l.list_id) }}" style="display:inline">
-                    <button type="submit">Delete</button>
-                </form>
-            </li>
+        <li class="log-item">
+            <div class="log-main">
+                <h3><a href="{{ url_for('list_detail', list_id=l.list_id) }}">{{ l.list_name }}</a></h3>
+                <p class="log-meta">Created {{ l.created_at.strftime('%b %d, %Y') }}</p>
+                {% if l.description %}<p class="log-review">{{ l.description }}</p>{% endif %}
+            </div>
+            <div class="log-side">
+                <div class="log-actions">
+                    <a href="{{ url_for('list_detail', list_id=l.list_id) }}" class="link-action">Add movies</a>
+                    <form method="POST" action="{{ url_for('delete_list', list_id=l.list_id) }}"
+                          onsubmit="return confirm('Delete this list?');">
+                        <button type="submit" class="link-action link-danger">Delete</button>
+                    </form>
+                </div>
+            </div>
+        </li>
         {% endfor %}
-        </ul>
+    </ul>
     {% else %}
-        <p>You have no lists yet.</p>
+    <div class="empty-state">
+        <p>You haven't created any lists yet.</p>
+    </div>
     {% endif %}
-</body>
-</html>
+</div>
+{% endblock %}
