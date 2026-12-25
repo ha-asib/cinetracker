@@ -1,0 +1,80 @@
+{% extends 'base.html' %}
+
+{% block title %}{{ 'Edit log' if editing else 'Log a movie' }} — CineTracker{% endblock %}
+
+{% block content %}
+<div class="auth-card form-card">
+    <div class="auth-header">
+        <h2>{{ 'Edit your log' if editing else 'Log a movie' }}</h2>
+        <p>{{ form.title if editing else 'Pick a movie, rate it and write a review' }}</p>
+    </div>
+
+    {% if error %}
+        <div class="alert alert-error">{{ error }}</div>
+    {% endif %}
+
+    {% if not editing and not movie_choices %}
+        <div class="alert alert-error">There are no movies in the database yet, so nothing can be logged.</div>
+    {% else %}
+    <form method="POST" class="auth-form">
+        {% if not editing %}
+        <div class="form-group">
+            <label for="media_id">Movie</label>
+            <select id="media_id" name="media_id" required>
+                <option value="" disabled {{ 'selected' if not form.get('media_id') }}>Choose a movie</option>
+                {% for m in movie_choices %}
+                    <option value="{{ m.media_id }}" {{ 'selected' if form.get('media_id')|string == m.media_id|string }}>{{ m.title }}</option>
+                {% endfor %}
+            </select>
+        </div>
+        {% endif %}
+
+        <div class="form-group">
+            <label>Rating</label>
+            {% set cur = (form.get('rating') or '')|string %}
+            <div class="star-rating" role="radiogroup" aria-label="Rating out of 5 stars">
+                {% for v in [5.0, 4.5, 4.0, 3.5, 3.0, 2.5, 2.0, 1.5, 1.0, 0.5] %}
+                    <input type="radio" id="star-{{ loop.index }}" name="rating" value="{{ v }}"
+                           {% if cur != '' and cur|float == v %}checked{% endif %}>
+                    <label for="star-{{ loop.index }}" class="{{ 'whole' if (v * 2) % 2 == 0 else 'half' }}"
+                           title="{{ '%g'|format(v) }} stars"></label>
+                {% endfor %}
+            </div>
+            <div class="rating-row">
+                <span id="rating-text" class="hint">No rating</span>
+                <button type="button" id="clear-rating" class="link-action">Clear</button>
+            </div>
+        </div>
+
+        <div class="form-group">
+            <label for="review">Review</label>
+            <textarea id="review" name="review" rows="5" maxlength="{{ max_review }}"
+                      placeholder="What did you think?">{{ form.get('review', '') }}</textarea>
+            <p class="hint">Up to {{ max_review }} characters.</p>
+        </div>
+
+        <button type="submit" class="btn-submit">{{ 'Save changes' if editing else 'Log movie' }}</button>
+    </form>
+    <script>
+        (function () {
+            var inputs = document.querySelectorAll('.star-rating input');
+            var text = document.getElementById('rating-text');
+            function update() {
+                var c = document.querySelector('.star-rating input:checked');
+                text.textContent = c ? parseFloat(c.value) + ' / 5' : 'No rating';
+            }
+            inputs.forEach(function (i) { i.addEventListener('change', update); });
+            document.getElementById('clear-rating').addEventListener('click', function () {
+                inputs.forEach(function (i) { i.checked = false; });
+                update();
+            });
+            update();
+        })();
+    </script>
+    {% endif %}
+
+    <div class="auth-footer">
+        <p><a href="/movies">Back to my movie diary</a></p>
+    </div>
+</div>
+{% endblock %}

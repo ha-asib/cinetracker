@@ -1,7 +1,10 @@
 import hashlib
 import secrets
-from flask import Flask, redirect, render_template, request, session, url_for
+from functools import wraps
+from flask import Flask, flash, redirect, render_template, request, session, url_for
 import mysql.connector
+
+MAX_REVIEW_LENGTH = 2000
 
 app = Flask(__name__)
 app.secret_key = 'your_secret_key_here'  # Change to a secure secret key in production
@@ -124,6 +127,280 @@ def dashboard():
 
     return render_template('dashboard.html', username=username, films_count=films_count, shows_count=shows_count)
 
+def login_required(view):
+    """Redirects to the login page if nobody is logged in."""
+    @wraps(view)
+    def wrapped(*args, **kwargs):
+        if 'username' not in session:
+            return redirect(url_for('login'))
+        return view(*args, **kwargs)
+    return wrapped
+
+# ----------------- MOVIE HELPERS -----------------
+
+RATING_ERROR = "Rating must be between 0.5 and 5 stars, in half-star steps."
+
+def parse_rating(raw):
+    """Returns (rating, error). Ratings are 0.5 to 5 stars in half steps.
+    A blank rating is allowed and stored as NULL."""
+    raw = (raw or '').strip()
+    if raw == '':
+        return None, None
+    try:
+        rating = float(raw)
+    except ValueError:
+        return None, RATING_ERROR
+    if rating < 0.5 or rating > 5 or (rating * 2) != int(rating * 2):
+        return None, RATING_ERROR
+    return rating, None
+
+def parse_runtime(raw):
+    """Returns (runtime_minutes, error). Blank is allowed."""
+    raw = (raw or '').strip()
+    if raw == '':
+        return None, None
+    if not raw.isdigit() or int(raw) <= 0:
+        return None, "Runtime must be a whole number of minutes."
+    return int(raw), None
+
+def update_avg_rating(cursor, media_id):
+    """Recalculates Media.avg_rating (out of 5) from every user's logged ratings."""
+    cursor.execute(
+        """UPDATE Media
+           SET avg_rating = (
+               SELECT ROUND(AVG(rating), 2)
+               FROM Log_Entry
+               WHERE media_id = %s AND rating IS NOT NULL
+           )
+           WHERE media_id = %s""",
+        (media_id, media_id)
+    )
+
+# ---- MOVIES ARE ADDED MANUALLY IN THE DATABASE (see movies_seed.sql) ----
+# Users can only log movies that already exist. There is intentionally no
+# "add movie" code here yet.
+
+def get_movies():
+    """Every movie in the database, for the dropdown on the log form."""
+    try:
+        conn = get_db_connection()
+        cursor = conn.cursor(dictionary=True)
+        cursor.execute(
+            """SELECT m.media_id, m.title
+               FROM Media m JOIN Movies mv ON mv.media_id = m.media_id
+               ORDER BY m.title"""
+        )
+        rows = cursor.fetchall()
+        cursor.close()
+        conn.close()
+        return rows
+    except mysql.connector.Error:
+        return []
+
+# ----------------- MOVIE LOGGING -----------------
+
+@app.route('/movies')
+@login_required
+def movies():
+    """The user's movie diary, newest first."""
+    logs = []
+    try:
+        conn = get_db_connection()
+        cursor = conn.cursor(dictionary=True)
+        cursor.execute(
+            """SELECT l.log_id, l.rating, l.review, l.logged_at,
+                      m.title, mv.runtime, mv.director_name
+               FROM Log_Entry l
+               JOIN Media m ON m.media_id = l.media_id
+               JOIN Movies mv ON mv.media_id = m.media_id
+               WHERE l.username = %s
+               ORDER BY l.logged_at DESC, l.log_id DESC""",
+            (session['username'],)
+        )
+        logs = cursor.fetchall()
+        cursor.close()
+        conn.close()
+    except mysql.connector.Error as err:
+        flash(f"Could not load your movie diary ({err.errno}): {err.msg}", 'error')
+
+    return render_template('movies.html', logs=logs)
+
+@app.route('/movies/log', methods=['GET', 'POST'])
+@login_required
+def log_movie():
+    error = None
+    form = {}
+
+    if request.method == 'GET':
+        # Lets a link like /movies/log?movie=5 preselect a movie
+        form['media_id'] = request.args.get('movie', '')
+
+    if request.method == 'POST':
+        form = {
+            'media_id': request.form.get('media_id', '').strip(),
+            'rating': request.form.get('rating', ''),
+            'review': request.form.get('review', '').strip(),
+        }
+        rating, rating_err = parse_rating(form['rating'])
+
+        if not form['media_id'].isdigit():
+            error = "Please choose a movie from the list."
+        elif rating_err:
+            error = rating_err
+        elif len(form['review']) > MAX_REVIEW_LENGTH:
+            error = f"Reviews can be at most {MAX_REVIEW_LENGTH} characters."
+        else:
+            media_id = int(form['media_id'])
+            conn = None
+            try:
+                conn = get_db_connection()
+                cursor = conn.cursor(dictionary=True)
+
+                # Only movies that already exist in the database can be logged
+                cursor.execute(
+                    """SELECT m.title FROM Media m
+                       JOIN Movies mv ON mv.media_id = m.media_id
+                       WHERE m.media_id = %s""",
+                    (media_id,)
+                )
+                movie = cursor.fetchone()
+
+                if not movie:
+                    error = "That movie isn't in the database."
+                else:
+                    cursor.execute(
+                        "INSERT INTO Log_Entry (username, media_id, rating, review) VALUES (%s, %s, %s, %s)",
+                        (session['username'], media_id, rating, form['review'] or None)
+                    )
+                    # Marks the movie as watched so the dashboard counter updates
+                    cursor.execute(
+                        """INSERT INTO User_Watches (username, media_id, status)
+                           VALUES (%s, %s, 'finished')
+                           ON DUPLICATE KEY UPDATE status = 'finished'""",
+                        (session['username'], media_id)
+                    )
+                    update_avg_rating(cursor, media_id)
+                    conn.commit()
+                    cursor.close()
+                    flash(f"Logged “{movie['title']}”.", 'success')
+                    return redirect(url_for('movies'))
+            except mysql.connector.Error as err:
+                if conn:
+                    conn.rollback()
+                error = f"Database Error ({err.errno}): {err.msg}"
+            finally:
+                if conn and conn.is_connected():
+                    conn.close()
+
+    return render_template(
+        'log_movie.html', error=error, form=form, editing=False,
+        movie_choices=get_movies(), max_review=MAX_REVIEW_LENGTH
+    )
+
+@app.route('/movies/<int:log_id>/edit', methods=['GET', 'POST'])
+@login_required
+def edit_log(log_id):
+    error = None
+    conn = None
+    try:
+        conn = get_db_connection()
+        cursor = conn.cursor(dictionary=True)
+        cursor.execute(
+            """SELECT l.log_id, l.media_id, l.rating, l.review, m.title
+               FROM Log_Entry l JOIN Media m ON m.media_id = l.media_id
+               WHERE l.log_id = %s AND l.username = %s""",
+            (log_id, session['username'])
+        )
+        log = cursor.fetchone()
+        if not log:
+            flash("That log entry doesn't exist.", 'error')
+            return redirect(url_for('movies'))
+
+        form = {
+            'title': log['title'],
+            'rating': '' if log['rating'] is None else str(log['rating']),
+            'review': log['review'] or '',
+        }
+
+        if request.method == 'POST':
+            form['rating'] = request.form.get('rating', '')
+            form['review'] = request.form.get('review', '').strip()
+            rating, rating_err = parse_rating(form['rating'])
+
+            if rating_err:
+                error = rating_err
+            elif len(form['review']) > MAX_REVIEW_LENGTH:
+                error = f"Reviews can be at most {MAX_REVIEW_LENGTH} characters."
+            else:
+                cursor.execute(
+                    "UPDATE Log_Entry SET rating = %s, review = %s WHERE log_id = %s AND username = %s",
+                    (rating, form['review'] or None, log_id, session['username'])
+                )
+                update_avg_rating(cursor, log['media_id'])
+                conn.commit()
+                flash(f"Updated “{log['title']}”.", 'success')
+                return redirect(url_for('movies'))
+
+        cursor.close()
+    except mysql.connector.Error as err:
+        error = f"Database Error ({err.errno}): {err.msg}"
+        form = locals().get('form', {})
+    finally:
+        if conn and conn.is_connected():
+            conn.close()
+
+    return render_template(
+        'log_movie.html', error=error, form=form, editing=True,
+        movie_choices=[], max_review=MAX_REVIEW_LENGTH
+    )
+
+@app.route('/movies/<int:log_id>/delete', methods=['POST'])
+@login_required
+def delete_log(log_id):
+    conn = None
+    try:
+        conn = get_db_connection()
+        cursor = conn.cursor(dictionary=True)
+        cursor.execute(
+            "SELECT media_id FROM Log_Entry WHERE log_id = %s AND username = %s",
+            (log_id, session['username'])
+        )
+        log = cursor.fetchone()
+        if not log:
+            flash("That log entry doesn't exist.", 'error')
+            return redirect(url_for('movies'))
+
+        media_id = log['media_id']
+        cursor.execute(
+            "DELETE FROM Log_Entry WHERE log_id = %s AND username = %s",
+            (log_id, session['username'])
+        )
+
+        # If this was the user's last log of the movie, it no longer counts as watched
+        cursor.execute(
+            "SELECT COUNT(*) AS n FROM Log_Entry WHERE username = %s AND media_id = %s",
+            (session['username'], media_id)
+        )
+        if cursor.fetchone()['n'] == 0:
+            cursor.execute(
+                "DELETE FROM User_Watches WHERE username = %s AND media_id = %s",
+                (session['username'], media_id)
+            )
+
+        update_avg_rating(cursor, media_id)
+        conn.commit()
+        cursor.close()
+        flash("Log entry deleted.", 'success')
+    except mysql.connector.Error as err:
+        if conn:
+            conn.rollback()
+        flash(f"Database Error ({err.errno}): {err.msg}", 'error')
+    finally:
+        if conn and conn.is_connected():
+            conn.close()
+
+    return redirect(url_for('movies'))
+
 @app.route('/logout')
 def logout():
     session.pop('username', None)
@@ -198,5 +475,97 @@ def delete_list(list_id):
 
     return redirect(url_for('my_lists'))
 
+def get_owned_list(cursor, list_id):
+    """Returns the list only if it belongs to the logged-in user."""
+    cursor.execute(
+        "SELECT list_id, list_name, description FROM User_List "
+        "WHERE list_id = %s AND username = %s",
+        (list_id, session['username'])
+    )
+    return cursor.fetchone()
+
+
+@app.route('/lists/<int:list_id>')
+def list_detail(list_id):
+    if 'username' not in session:
+        return redirect(url_for('login'))
+
+    the_list, movies, choices, error = None, [], [], None
+    try:
+        conn = get_db_connection()
+        cursor = conn.cursor(dictionary=True)
+        the_list = get_owned_list(cursor, list_id)
+        if the_list:
+            cursor.execute(
+                "SELECT m.media_id, m.title FROM List_Movie lm "
+                "JOIN Media m ON m.media_id = lm.media_id "
+                "WHERE lm.list_id = %s ORDER BY lm.added_at DESC",
+                (list_id,)
+            )
+            movies = cursor.fetchall()
+            cursor.execute(
+                "SELECT m.media_id, m.title FROM Media m "
+                "JOIN Movies mv ON mv.media_id = m.media_id "
+                "WHERE m.media_id NOT IN "
+                "(SELECT media_id FROM List_Movie WHERE list_id = %s) "
+                "ORDER BY m.title",
+                (list_id,)
+            )
+            choices = cursor.fetchall()
+        cursor.close()
+        conn.close()
+    except mysql.connector.Error as err:
+        error = f"Database Error ({err.errno}): {err.msg}"
+
+    if not the_list and not error:
+        return redirect(url_for('my_lists'))
+    return render_template('list_detail.html', the_list=the_list,
+                           movies=movies, choices=choices, error=error)
+
+
+@app.route('/lists/<int:list_id>/add', methods=['POST'])
+def add_movie_to_list(list_id):
+    if 'username' not in session:
+        return redirect(url_for('login'))
+
+    media_id = request.form.get('media_id', type=int)
+    if media_id:
+        try:
+            conn = get_db_connection()
+            cursor = conn.cursor(dictionary=True)
+            if get_owned_list(cursor, list_id):
+                cursor.execute(
+                    "INSERT IGNORE INTO List_Movie (list_id, media_id) VALUES (%s, %s)",
+                    (list_id, media_id)
+                )
+                conn.commit()
+            cursor.close()
+            conn.close()
+        except mysql.connector.Error:
+            pass
+
+    return redirect(url_for('list_detail', list_id=list_id))
+
+
+@app.route('/lists/<int:list_id>/remove/<int:media_id>', methods=['POST'])
+def remove_movie_from_list(list_id, media_id):
+    if 'username' not in session:
+        return redirect(url_for('login'))
+
+    try:
+        conn = get_db_connection()
+        cursor = conn.cursor(dictionary=True)
+        if get_owned_list(cursor, list_id):
+            cursor.execute(
+                "DELETE FROM List_Movie WHERE list_id = %s AND media_id = %s",
+                (list_id, media_id)
+            )
+            conn.commit()
+        cursor.close()
+        conn.close()
+    except mysql.connector.Error:
+        pass
+
+    return redirect(url_for('list_detail', list_id=list_id))
 if __name__ == '__main__':
     app.run(debug=True, host='127.0.0.1', port=5000)

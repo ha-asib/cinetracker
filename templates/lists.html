@@ -22,8 +22,9 @@
         <ul>
         {% for l in lists %}
             <li>
-                <strong>{{ l.list_name }}</strong>
+                <strong><a href="{{ url_for('list_detail', list_id=l.list_id) }}">{{ l.list_name }}</a></strong>
                 {% if l.description %} - {{ l.description }}{% endif %}
+                <a href="{{ url_for('list_detail', list_id=l.list_id) }}"><button type="button">Add movies</button></a>
                 <form method="POST" action="{{ url_for('delete_list', list_id=l.list_id) }}" style="display:inline">
                     <button type="submit">Delete</button>
                 </form>

@@ -1,0 +1,48 @@
+<!DOCTYPE html>
+<html>
+<head>
+    <title>{{ the_list.list_name if the_list else 'List' }}</title>
+    <link rel="stylesheet" href="{{ url_for('static', filename='style.css') }}">
+</head>
+<body>
+    <p><a href="{{ url_for('my_lists') }}">Back to my lists</a></p>
+
+    {% if error %}<p style="color:red">{{ error }}</p>{% endif %}
+
+    {% if the_list %}
+    <h1>{{ the_list.list_name }}</h1>
+    {% if the_list.description %}<p>{{ the_list.description }}</p>{% endif %}
+
+    <h2>Add a movie</h2>
+    <form method="POST" action="{{ url_for('add_movie_to_list', list_id=the_list.list_id) }}">
+        <select name="media_id" required {% if not choices %}disabled{% endif %}>
+            <option value="" disabled selected>
+                {% if choices %}Choose a movie{% else %}No movies available{% endif %}
+            </option>
+            {% for m in choices %}
+            <option value="{{ m.media_id }}">{{ m.title }}</option>
+            {% endfor %}
+        </select>
+        <button type="submit" {% if not choices %}disabled{% endif %}>Add movie</button>
+    </form>
+
+    <h2>Movies in this list</h2>
+    {% if movies %}
+    <ul>
+        {% for m in movies %}
+        <li>
+            {{ m.title }}
+            <form method="POST"
+                  action="{{ url_for('remove_movie_from_list', list_id=the_list.list_id, media_id=m.media_id) }}"
+                  style="display:inline">
+                <button type="submit">Remove</button>
+            </form>
+        </li>
+        {% endfor %}
+    </ul>
+    {% else %}
+    <p>This list has no movies yet.</p>
+    {% endif %}
+    {% endif %}
+</body>
+</html>
