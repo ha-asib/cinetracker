@@ -14,7 +14,7 @@ DB_CONFIG = {
 
     'user': 'root',         # Default XAMPP MySQL user
     'password': '',         # Default XAMPP MySQL password
-    'database': 'media_db' , # Change to your actual phpMyAdmin database name
+    'database': 'cinetracker' , # Change to your actual phpMyAdmin database name
     'use_pure': True
 }
 
