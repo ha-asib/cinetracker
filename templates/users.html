@@ -1,0 +1,61 @@
+{% extends 'base.html' %}
+
+{% block title %}Search People — CineTracker{% endblock %}
+
+{% block content %}
+<div class="wide-card">
+    <div class="list-header">
+        <h2>Search People</h2>
+        <a class="user-link" href="{{ url_for('search_users', user=session['username']) }}">My followers and following</a>
+    </div>
+
+    {% for category, message in get_flashed_messages(with_categories=true) %}
+        <div class="alert alert-{{ 'success' if category == 'success' else 'error' }}">{{ message }}</div>
+    {% endfor %}
+
+    <form method="GET" class="search-form">
+        <input type="search" name="q" value="{{ q }}" placeholder="Search by username" aria-label="Username" required>
+        <button type="submit" class="btn-primary-small">Search</button>
+    </form>
+
+    {% if results %}
+    <ul class="log-list">
+        {% for u in results %}
+        <li class="log-item"><a class="user-link" href="{{ url_for('search_users', user=u.username) }}">{{ u.username }}</a></li>
+        {% endfor %}
+    </ul>
+    {% elif q %}
+    <div class="empty-state"><p>No users match “{{ q }}”.</p></div>
+    {% endif %}
+
+    {% if user %}
+    <div class="list-header user-header">
+        <h2>{{ user.username }}</h2>
+        {% if not is_me %}
+        <form method="POST" action="{{ url_for('unfollow_user' if is_following else 'follow_user', username=user.username) }}">
+            <button type="submit" class="{{ 'btn-secondary' if is_following else 'btn-primary-small' }} follow-btn">
+                {{ 'Unfollow' if is_following else 'Follow' }}
+            </button>
+        </form>
+        {% endif %}
+    </div>
+    <p class="subtitle">Movies logged: {{ user.films_watched_number }}, TV shows logged: {{ user.shows_watched_number }}</p>
+
+    <div class="follow-columns">
+        {% for heading, people in [('Followers', followers), ('Following', following)] %}
+        <div>
+            <h3>{{ heading }} ({{ people|length }})</h3>
+            <ul>
+                {% for p in people %}
+                <li><a class="user-link" href="{{ url_for('search_users', user=p.username) }}">{{ p.username }}</a></li>
+                {% else %}
+                <li class="log-meta">No one yet.</li>
+                {% endfor %}
+            </ul>
+        </div>
+        {% endfor %}
+    </div>
+
+    {% endif %}
+</div>
+{% endblock %}

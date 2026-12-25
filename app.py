@@ -4,14 +4,14 @@ from functools import wraps
 from flask import Flask, flash, redirect, render_template, request, session, url_for
 import mysql.connector
 
-MAX_REVIEW_LENGTH = 2000
-
 app = Flask(__name__)
-app.secret_key = 'your_secret_key_here'  # Change to a secure secret key in production
+app.secret_key = 'your_secret_key_here' 
+#password that Flask uses to protect the login cookie in the user's browser
 
-# MySQL Database Configuration
+#MySQL Database Configuration
 DB_CONFIG = {
     'host': 'localhost',
+
     'user': 'root',         # Default XAMPP MySQL user
     'password': '',         # Default XAMPP MySQL password
     'database': 'media_db' , # Change to your actual phpMyAdmin database name
@@ -19,16 +19,16 @@ DB_CONFIG = {
 }
 
 def get_db_connection():
-    """Establishes connection to the MySQL database."""
+    #establishes connection with the mysql database
     return mysql.connector.connect(**DB_CONFIG)
 
 def hash_password(password, salt=None):
-    """Hashes a password using PBKDF2 SHA-256 with a unique random salt."""
+    #Hashes a password using PBKDF2 SHA-256 with a unique random salt
     if salt is None:
         salt = secrets.token_hex(16)
     key = hashlib.pbkdf2_hmac(
-        'sha256',
-        password.encode('utf-8'),
+        'sha256', #hashing algorithm 
+        password.encode('utf-8'), #utf -8 converts into bytes 
         salt.encode('utf-8'),
         100000
     )
@@ -46,7 +46,7 @@ def home():
 def signup():
     message = None
     error = None
-    if request.method == 'POST':
+    if request.method == 'POST': #checks whether the user submitted signup form
         username = request.form.get('username', '').strip()
         email = request.form.get('email', '').strip().lower()
         password = request.form.get('password', '')
@@ -137,7 +137,7 @@ def login_required(view):
     return wrapped
 
 # ----------------- MOVIE HELPERS -----------------
-
+MAX_REVIEW_LENGTH=2000
 RATING_ERROR = "Rating must be between 0.5 and 5 stars, in half-star steps."
 
 def parse_rating(raw):
@@ -176,9 +176,7 @@ def update_avg_rating(cursor, media_id):
         (media_id, media_id)
     )
 
-# ---- MOVIES ARE ADDED MANUALLY IN THE DATABASE (see movies_seed.sql) ----
-# Users can only log movies that already exist. There is intentionally no
-# "add movie" code here yet.
+# ---- MOVIES ARE ADDED MANUALLY IN THE DATABASE ----
 
 def get_movies():
     """Every movie in the database, for the dropdown on the log form."""
@@ -202,7 +200,7 @@ def get_movies():
 @app.route('/movies')
 @login_required
 def movies():
-    """The user's movie diary, newest first."""
+    """user's movie diary, newest first."""
     logs = []
     try:
         conn = get_db_connection()
@@ -400,6 +398,117 @@ def delete_log(log_id):
             conn.close()
 
     return redirect(url_for('movies'))
+
+# ----------------- USERS & FOLLOWING -----------------
+
+def run_query(cursor, sql, params):
+    cursor.execute(sql, params)
+    return cursor.fetchall()
+
+@app.route('/users')
+@login_required
+def search_users():
+    """Search users, and show the selected user's followers, following and diary."""
+    q = request.args.get('q', '').strip()
+    selected = request.args.get('user', '').strip()
+    me = session['username']
+    results, followers, following, logs = [], [], [], []
+    user = None
+    conn = None
+    try:
+        conn = get_db_connection()
+        cursor = conn.cursor(dictionary=True)
+
+        if q:
+            # Treat % and _ as normal characters, not LIKE wildcards
+            safe = q.replace('!', '!!').replace('%', '!%').replace('_', '!_')
+            results = run_query(
+                cursor,
+                """SELECT username FROM User
+                   WHERE username LIKE %s ESCAPE '!'
+                   ORDER BY username LIMIT 20""",
+                (f"%{safe}%",)
+            )
+
+        if selected:
+            found = run_query(cursor, "SELECT * FROM User_Stats WHERE username = %s", (selected,))
+            if found:
+                user = found[0]
+                followers = run_query(
+                    cursor,
+                    """SELECT follower_username AS username FROM User_Follows
+                       WHERE following_username = %s ORDER BY follower_username""",
+                    (user['username'],)
+                )
+                following = run_query(
+                    cursor,
+                    """SELECT following_username AS username FROM User_Follows
+                       WHERE follower_username = %s ORDER BY following_username""",
+                    (user['username'],)
+                )
+                logs = run_query(
+                    cursor,
+                    """SELECT l.rating, l.review, l.logged_at, m.title
+                       FROM Log_Entry l
+                       JOIN Media m ON m.media_id = l.media_id
+                       JOIN Movies mv ON mv.media_id = m.media_id
+                       WHERE l.username = %s
+                       ORDER BY l.logged_at DESC, l.log_id DESC""",
+                    (user['username'],)
+                )
+            else:
+                flash("That user doesn't exist.", 'error')
+    except mysql.connector.Error as err:
+        flash(f"Could not load users ({err.errno}): {err.msg}", 'error')
+    finally:
+        if conn and conn.is_connected():
+            conn.close()
+
+    return render_template(
+        'users.html', q=q, results=results, user=user,
+        followers=followers, following=following, logs=logs,
+        is_me=bool(user) and user['username'] == me,
+        is_following=any(f['username'] == me for f in followers)
+    )
+
+def change_follow(username, follow):
+    """Follows or unfollows a user, then returns to their profile."""
+    me = session['username']
+    conn = None
+    try:
+        conn = get_db_connection()
+        cursor = conn.cursor(dictionary=True)
+        found = run_query(cursor, "SELECT username FROM User WHERE username = %s", (username,))
+        if not found:
+            flash("That user doesn't exist.", 'error')
+            return redirect(url_for('search_users'))
+        target = found[0]['username']
+
+        if target == me:
+            flash("You can't follow yourself.", 'error')
+        else:
+            if follow:
+                sql = "INSERT IGNORE INTO User_Follows (follower_username, following_username) VALUES (%s, %s)"
+            else:
+                sql = "DELETE FROM User_Follows WHERE follower_username = %s AND following_username = %s"
+            cursor.execute(sql, (me, target))
+            conn.commit()
+    except mysql.connector.Error as err:
+        flash(f"Database Error ({err.errno}): {err.msg}", 'error')
+    finally:
+        if conn and conn.is_connected():
+            conn.close()
+    return redirect(url_for('search_users', user=username))
+
+@app.route('/users/<path:username>/follow', methods=['POST'])
+@login_required
+def follow_user(username):
+    return change_follow(username, True)
+
+@app.route('/users/<path:username>/unfollow', methods=['POST'])
+@login_required
+def unfollow_user(username):
+    return change_follow(username, False)
 
 @app.route('/logout')
 def logout():
