@@ -627,38 +627,3 @@ a:focus-visible, button:focus-visible, summary:focus-visible {
 .follow-columns li {
     padding: 6px 0;
 }
-
-
-
-/* Dashboard Sections */
-.dashboard-section {
-    margin-top: 30px;
-    padding-top: 20px;
-    border-top: 1px solid var(--border-color);
-}
-
-.dashboard-section h3 {
-    font-size: 20px;
-    margin-bottom: 18px;
-}
-
-/* My Lists */
-.my-lists {
-    display: flex;
-    flex-direction: column;
-    gap: 12px;
-}
-
-.my-list-item {
-    display: flex;
-    justify-content: space-between;
-    align-items: center;
-    background-color: var(--input-bg);
-    padding: 15px;
-    border-radius: 8px;
-    border: 1px solid var(--border-color);
-}
-
-.my-list-item span {
-    font-weight: 600;
-}
