@@ -11,29 +11,34 @@ app.secret_key = 'your_secret_key_here'
 #MySQL Database Configuration
 DB_CONFIG = {
     'host': 'localhost',
-    'user': 'root',
-    'password': '',
-    'database': 'cinetracker',
-    
+
+    'user': 'root',         # Default XAMPP MySQL user
+    'password': '',         # Default XAMPP MySQL password
+    'database': 'media_db' , # Change to your actual phpMyAdmin database name
+    'use_pure': True
 }
 
 def get_db_connection():
     #establishes connection with the mysql database
     return mysql.connector.connect(**DB_CONFIG)
 
-def hash_password(password, salt=None):
-    #Hashes a password using PBKDF2 SHA-256 with a unique random salt
-    if salt is None:
-        salt = secrets.token_hex(16)
-    key = hashlib.pbkdf2_hmac(
-        'sha256', #hashing algorithm 
-        password.encode('utf-8'), #utf -8 converts into bytes 
-        salt.encode('utf-8'),
-        100000
-    )
-    return key.hex(), salt
+def get_db_connection():
+    return mysql.connector.connect(**DB_CONFIG)
+
+
+def login_required(view):
+    """Redirects to the login page if nobody is logged in."""
+    @wraps(view)
+    def wrapped(*args, **kwargs):
+        if 'username' not in session:
+            return redirect(url_for('login'))
+        return view(*args, **kwargs)
+    return wrapped
+
 
 # ----------------- ROUTES -----------------
+
+
 
 @app.route('/')
 def home():
@@ -102,6 +107,7 @@ def login():
 
     return render_template('login.html', error=error)
 
+
 @app.route('/dashboard')
 def dashboard():
     if 'username' not in session:
@@ -110,91 +116,60 @@ def dashboard():
     username = session['username']
     films_count = 0
     shows_count = 0
+    my_lists = []
 
+    # Get the user's movie and show counts
     try:
         conn = get_db_connection()
         cursor = conn.cursor(dictionary=True)
-        cursor.execute("SELECT * FROM User_Stats WHERE username = %s", (username,))
+
+        cursor.execute(
+            "SELECT * FROM User_Stats WHERE username = %s",
+            (username,)
+        )
         user_stats = cursor.fetchone()
-        cursor.close()
-        conn.close()
+
         if user_stats:
             films_count = user_stats.get('films_watched_number', 0)
             shows_count = user_stats.get('shows_watched_number', 0)
+
+        cursor.close()
+        conn.close()
+
     except Exception:
         pass
 
-    return render_template('dashboard.html', username=username, films_count=films_count, shows_count=shows_count)
-
-def login_required(view):
-    """Redirects to the login page if nobody is logged in."""
-    @wraps(view)
-    def wrapped(*args, **kwargs):
-        if 'username' not in session:
-            return redirect(url_for('login'))
-        return view(*args, **kwargs)
-    return wrapped
-
-# ----------------- MOVIE HELPERS -----------------
-MAX_REVIEW_LENGTH=2000
-RATING_ERROR = "Rating must be between 0.5 and 5 stars, in half-star steps."
-
-def parse_rating(raw):
-    """Returns (rating, error). Ratings are 0.5 to 5 stars in half steps.
-    A blank rating is allowed and stored as NULL."""
-    raw = (raw or '').strip()
-    if raw == '':
-        return None, None
-    try:
-        rating = float(raw)
-    except ValueError:
-        return None, RATING_ERROR
-    if rating < 0.5 or rating > 5 or (rating * 2) != int(rating * 2):
-        return None, RATING_ERROR
-    return rating, None
-
-def parse_runtime(raw):
-    """Returns (runtime_minutes, error). Blank is allowed."""
-    raw = (raw or '').strip()
-    if raw == '':
-        return None, None
-    if not raw.isdigit() or int(raw) <= 0:
-        return None, "Runtime must be a whole number of minutes."
-    return int(raw), None
-
-def update_avg_rating(cursor, media_id):
-    """Recalculates Media.avg_rating (out of 5) from every user's logged ratings."""
-    cursor.execute(
-        """UPDATE Media
-           SET avg_rating = (
-               SELECT ROUND(AVG(rating), 2)
-               FROM Log_Entry
-               WHERE media_id = %s AND rating IS NOT NULL
-           )
-           WHERE media_id = %s""",
-        (media_id, media_id)
-    )
-
-# ---- MOVIES ARE ADDED MANUALLY IN THE DATABASE ----
-
-def get_movies():
-    """Every movie in the database, for the dropdown on the log form."""
+    # Get the user's lists
     try:
         conn = get_db_connection()
         cursor = conn.cursor(dictionary=True)
+
         cursor.execute(
-            """SELECT m.media_id, m.title
-               FROM Media m JOIN Movies mv ON mv.media_id = m.media_id
-               ORDER BY m.title"""
+            """
+            SELECT list_id, list_name, description, created_at
+            FROM User_List
+            WHERE username = %s
+            ORDER BY created_at DESC
+            """,
+            (username,)
         )
-        rows = cursor.fetchall()
+
+        my_lists = cursor.fetchall()
+
         cursor.close()
         conn.close()
-        return rows
-    except mysql.connector.Error:
-        return []
 
-# ----------------- MOVIE LOGGING -----------------
+    except Exception:
+        pass
+
+    return render_template(
+        'dashboard.html',
+        username=username,
+        films_count=films_count,
+        shows_count=shows_count,
+        my_lists=my_lists
+    )
+
 
 @app.route('/movies')
 @login_required
@@ -514,5 +489,227 @@ def logout():
     session.pop('username', None)
     return redirect(url_for('login'))
 
+@app.route('/lists')
+def my_lists():
+    if 'username' not in session:
+        return redirect(url_for('login'))
+
+    lists = []
+    error = None
+    try:
+        conn = get_db_connection()
+        cursor = conn.cursor(dictionary=True)
+        cursor.execute(
+            "SELECT list_id, list_name, description, created_at "
+            "FROM User_List WHERE username = %s ORDER BY created_at DESC",
+            (session['username'],)
+        )
+        lists = cursor.fetchall()
+        cursor.close()
+        conn.close()
+    except mysql.connector.Error as err:
+        error = f"Database Error ({err.errno}): {err.msg}"
+
+    return render_template('lists.html', lists=lists, error=error)
+
+
+@app.route('/lists/create', methods=['POST'])
+def create_list():
+    if 'username' not in session:
+        return redirect(url_for('login'))
+
+    list_name = request.form.get('list_name', '').strip()
+    description = request.form.get('description', '').strip()
+
+    if list_name:
+        try:
+            conn = get_db_connection()
+            cursor = conn.cursor()
+            cursor.execute(
+                "INSERT INTO User_List (username, list_name, description) VALUES (%s, %s, %s)",
+                (session['username'], list_name, description)
+            )
+            conn.commit()
+            cursor.close()
+            conn.close()
+        except mysql.connector.Error:
+            pass
+
+    return redirect(url_for('my_lists'))
+
+
+@app.route('/lists/delete/<int:list_id>', methods=['POST'])
+def delete_list(list_id):
+    if 'username' not in session:
+        return redirect(url_for('login'))
+
+    try:
+        conn = get_db_connection()
+        cursor = conn.cursor()
+        cursor.execute(
+            "DELETE FROM User_List WHERE list_id = %s AND username = %s",
+            (list_id, session['username'])
+        )
+        conn.commit()
+        cursor.close()
+        conn.close()
+    except mysql.connector.Error:
+        pass
+
+    return redirect(url_for('my_lists'))
+
+def get_owned_list(cursor, list_id):
+    """Returns the list only if it belongs to the logged-in user."""
+    cursor.execute(
+        "SELECT list_id, list_name, description FROM User_List "
+        "WHERE list_id = %s AND username = %s",
+        (list_id, session['username'])
+    )
+    return cursor.fetchone()
+
+
+@app.route('/lists/<int:list_id>')
+def list_detail(list_id):
+    if 'username' not in session:
+        return redirect(url_for('login'))
+
+    the_list, movies, choices, error = None, [], [], None
+    try:
+        conn = get_db_connection()
+        cursor = conn.cursor(dictionary=True)
+        the_list = get_owned_list(cursor, list_id)
+        if the_list:
+            cursor.execute(
+                "SELECT m.media_id, m.title FROM List_Movie lm "
+                "JOIN Media m ON m.media_id = lm.media_id "
+                "WHERE lm.list_id = %s ORDER BY lm.added_at DESC",
+                (list_id,)
+            )
+            movies = cursor.fetchall()
+            cursor.execute(
+                "SELECT m.media_id, m.title FROM Media m "
+                "JOIN Movies mv ON mv.media_id = m.media_id "
+                "WHERE m.media_id NOT IN "
+                "(SELECT media_id FROM List_Movie WHERE list_id = %s) "
+                "ORDER BY m.title",
+                (list_id,)
+            )
+            choices = cursor.fetchall()
+        cursor.close()
+        conn.close()
+    except mysql.connector.Error as err:
+        error = f"Database Error ({err.errno}): {err.msg}"
+
+    if not the_list and not error:
+        return redirect(url_for('my_lists'))
+    return render_template('list_detail.html', the_list=the_list,
+                           movies=movies, choices=choices, error=error)
+
+
+@app.route('/lists/<int:list_id>/add', methods=['POST'])
+def add_movie_to_list(list_id):
+    if 'username' not in session:
+        return redirect(url_for('login'))
+
+    media_id = request.form.get('media_id', type=int)
+    if media_id:
+        try:
+            conn = get_db_connection()
+            cursor = conn.cursor(dictionary=True)
+            if get_owned_list(cursor, list_id):
+                cursor.execute(
+                    "INSERT IGNORE INTO List_Movie (list_id, media_id) VALUES (%s, %s)",
+                    (list_id, media_id)
+                )
+                conn.commit()
+            cursor.close()
+            conn.close()
+        except mysql.connector.Error:
+            pass
+
+    return redirect(url_for('list_detail', list_id=list_id))
+
+
+@app.route('/lists/<int:list_id>/remove/<int:media_id>', methods=['POST'])
+def remove_movie_from_list(list_id, media_id):
+    if 'username' not in session:
+        return redirect(url_for('login'))
+
+    try:
+        conn = get_db_connection()
+        cursor = conn.cursor(dictionary=True)
+        if get_owned_list(cursor, list_id):
+            cursor.execute(
+                "DELETE FROM List_Movie WHERE list_id = %s AND media_id = %s",
+                (list_id, media_id)
+            )
+            conn.commit()
+        cursor.close()
+        conn.close()
+    except mysql.connector.Error:
+        pass
+
+    return redirect(url_for('list_detail', list_id=list_id))
+@app.route('/search')
+def movie_search():
+    if 'username' not in session:
+        return redirect(url_for('login'))
+
+    q = request.args.get('q', '').strip()
+    kind = request.args.get('kind', 'title')
+    results = []
+    error = None
+
+    if q:
+        like = f"%{q}%"
+        try:
+            conn = get_db_connection()
+            cursor = conn.cursor(dictionary=True)
+
+            if kind == 'list':
+                cursor.execute(
+                    "SELECT list_id, list_name, description FROM User_List "
+                    "WHERE list_name LIKE %s AND username = %s ORDER BY list_name",
+                    (like, session['username'])
+                )
+            else:
+                # the WHERE part is picked from this fixed dictionary only
+                options = {
+                    'title': ("m.title LIKE %s", (like,)),
+                    'genre': (
+                        "EXISTS (SELECT 1 FROM media_genre g "
+                        "WHERE g.media_id = m.media_id AND g.genre LIKE %s)",
+                        (like,)
+                    ),
+                    'director': (
+                        "(d.name LIKE %s OR mv.director_name LIKE %s)",
+                        (like, like)
+                    ),
+                    'actor': (
+                        "(mv.`cast` LIKE %s OR m.media_id IN "
+                        "(SELECT ai.media_id FROM acts_in ai "
+                        "JOIN actor a ON a.actor_id = ai.actor_id WHERE a.name LIKE %s))",
+                        (like, like)
+                    ),
+                }
+                where, params = options.get(kind, options['title'])
+                cursor.execute(
+                    "SELECT m.media_id, m.title, "
+                    "COALESCE(d.name, mv.director_name) AS director_name, mv.runtime, "
+                    "(SELECT GROUP_CONCAT(g.genre SEPARATOR ', ') FROM media_genre g "
+                    " WHERE g.media_id = m.media_id) AS genres "
+                    "FROM Media m JOIN Movies mv ON mv.media_id = m.media_id "
+                    "LEFT JOIN director d ON d.director_id = m.director_id "
+                    f"WHERE {where} ORDER BY m.title",
+                    params
+                )
+
+            results = cursor.fetchall()
+            cursor.close()
+            conn.close()
+        except mysql.connector.Error as err:
+            error = f"Database Error ({err.errno}): {err.msg}"
+
+    return render_template('search.html', q=q, kind=kind, results=results, error=error)
 if __name__ == '__main__':
     app.run(debug=True, host='127.0.0.1', port=5000)

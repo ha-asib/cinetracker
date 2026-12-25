@@ -1,24 +1,87 @@
+
 {% extends 'base.html' %}
 
 {% block title %}Dashboard — CineTracker{% endblock %}
 
 {% block content %}
-<div class="dashboard-card">
-    <h2>Welcome back, {{ username }}! 🎉</h2>
-    <p class="subtitle">You are logged in.</p>
 
-    <div class="stats-grid">
-        <div class="stat-box">
-            <div class="stat-number">{{ films_count }}</div>
-            <div class="stat-label">Films Watched</div>
+<div class="dashboard-layout">
+
+    <!-- LEFT SIDE -->
+    <div class="dashboard-card">
+
+        <h2>Welcome back, {{ username }}! 🎉</h2>
+        <p class="subtitle">You are logged in.</p>
+
+        <div class="stats-grid">
+            <div class="stat-box">
+                <div class="stat-number">{{ films_count }}</div>
+                <div class="stat-label">Films Watched</div>
+            </div>
+
+            <div class="stat-box">
+                <div class="stat-number">{{ shows_count }}</div>
+                <div class="stat-label">TV Shows Watched</div>
+            </div>
         </div>
-        <div class="stat-box">
-            <div class="stat-number">{{ shows_count }}</div>
-            <div class="stat-label">TV Shows Watched</div>
-        </div>
+
+        <a href="/movies/log" class="btn-submit">Log a movie</a>
+        <a href="/movies" class="btn-outline">My Movie Diary</a>
+        <a href="/logout" class="btn-danger">Log Out</a>
+
     </div>
-    <a href="/movies/log" class="btn-submit">Log a movie</a>
-    <a href="/movies" class="btn-outline">My Movie Diary</a>
-    <a href="/logout" class="btn-danger">Log Out</a>
+
+
+    <!-- RIGHT SIDE -->
+    <div class="dashboard-right">
+
+        <!-- SEARCH MOVIES -->
+        <div class="dashboard-section">
+            <h3>Search Movies</h3>
+
+            <form action="{{ url_for('movie_search') }}"
+                  method="GET"
+                  class="search-form">
+
+                <input type="text"
+                       name="q"
+                       placeholder="Search for a movie..."
+                       required>
+
+                <input type="hidden" name="kind" value="title">
+
+                <button type="submit" class="btn-primary-small">
+                    Search
+                </button>
+            </form>
+        </div>
+
+
+        <!-- MY LISTS -->
+        <div class="dashboard-section">
+            <h3>My Lists</h3>
+
+            {% if my_lists %}
+                <div class="my-lists">
+                    {% for item in my_lists %}
+                        <div class="my-list-item">
+                            <span>{{ item.list_name }}</span>
+                        </div>
+                    {% endfor %}
+                </div>
+            {% else %}
+                <p class="subtitle">
+                    You haven't created any lists yet.
+                </p>
+            {% endif %}
+
+            <a href="{{ url_for('my_lists') }}" class="btn-outline">
+                View All Lists
+            </a>
+        </div>
+
+    </div>
+
 </div>
+
 {% endblock %}

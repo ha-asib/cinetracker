@@ -1,0 +1,64 @@
+{% extends 'base.html' %}
+
+{% block title %}{{ the_list.list_name if the_list else 'List' }} — CineTracker{% endblock %}
+
+{% block content %}
+<div class="wide-card">
+    {% if error %}
+        <div class="alert alert-error">{{ error }}</div>
+    {% endif %}
+
+    {% if the_list %}
+    <div class="list-header">
+        <div>
+            <h2>{{ the_list.list_name }}</h2>
+            <p class="subtitle">
+                {{ movies|length }} movie{{ '' if movies|length == 1 else 's' }}
+                {% if the_list.description %}· {{ the_list.description }}{% endif %}
+            </p>
+        </div>
+        <a href="{{ url_for('my_lists') }}" class="btn-primary-small">Back to lists</a>
+    </div>
+
+    <form method="POST" action="{{ url_for('add_movie_to_list', list_id=the_list.list_id) }}" class="auth-form">
+        <div class="form-group">
+            <label for="media_id">Add a movie</label>
+            <select id="media_id" name="media_id" required {% if not choices %}disabled{% endif %}>
+                <option value="" disabled selected>
+                    {% if choices %}Choose a movie{% else %}No movies available{% endif %}
+                </option>
+                {% for m in choices %}
+                <option value="{{ m.media_id }}">{{ m.title }}</option>
+                {% endfor %}
+            </select>
+        </div>
+        <button type="submit" class="btn-submit" {% if not choices %}disabled{% endif %}>Add movie</button>
+    </form>
+
+    {% if movies %}
+    <ul class="log-list">
+        {% for m in movies %}
+        <li class="log-item">
+            <div class="log-main">
+                <h3>{{ m.title }}</h3>
+            </div>
+            <div class="log-side">
+                <div class="log-actions">
+                    <form method="POST"
+                          action="{{ url_for('remove_movie_from_list', list_id=the_list.list_id, media_id=m.media_id) }}"
+                          onsubmit="return confirm('Remove this movie from the list?');">
+                        <button type="submit" class="link-action link-danger">Remove</button>
+                    </form>
+                </div>
+            </div>
+        </li>
+        {% endfor %}
+    </ul>
+    {% else %}
+    <div class="empty-state">
+        <p>This list has no movies yet.</p>
+    </div>
+    {% endif %}
+    {% endif %}
+</div>
+{% endblock %}
