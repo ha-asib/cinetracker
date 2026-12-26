@@ -47,3 +47,14 @@ LEFT JOIN (
 ) completed_shows ON completed_shows.username = u.username
 GROUP BY u.username, u.email;
 
+
+CREATE TABLE IF NOT EXISTS List_Comment (
+    comment_id INT AUTO_INCREMENT PRIMARY KEY,
+    list_id INT NOT NULL,
+    username VARCHAR(100) NOT NULL,
+    comment_text TEXT NOT NULL,
+    created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+    CONSTRAINT fk_listcomment_list FOREIGN KEY (list_id) REFERENCES User_Lists(list_id) ON DELETE CASCADE,
+    CONSTRAINT fk_listcomment_user FOREIGN KEY (username) REFERENCES User(username) ON DELETE CASCADE
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
+

@@ -889,6 +889,18 @@ def tv_show_detail(tv_show_id):
             )
 
             episodes = cursor.fetchall()
+            # Sahiba- LOOP TO FETCH COMMENTS FOR EACH EPISODE#
+            for ep in episodes:
+                cursor.execute(
+                    """SELECT username, comment_text, created_at
+                       FROM Comments_On
+                       WHERE episode_id = %s
+                       ORDER BY created_at ASC""",
+                    (ep['episode_id'],)
+                )
+                ep['comments'] = cursor.fetchall()
+            #  END LOOP 
+
 
         cursor.close()
 
