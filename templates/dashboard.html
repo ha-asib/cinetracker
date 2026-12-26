@@ -17,6 +17,25 @@
             <div class="stat-label">TV Shows Watched</div>
         </div>
     </div>
+     <!-- TETHI'S MY LISTS SECTION -->
+    <div class="dashboard-section">
+        <h3>My Lists</h3>
+        {% if my_lists %}
+            <div class="my-lists">
+                {% for l in my_lists %}
+                    <div class="my-list-item">
+                        <span>{{ l.list_name }}</span>
+                        <a href="/lists/{{ l.list_id }}" class="link-action">View List</a>
+                    </div>
+                {% endfor %}
+            </div>
+        {% else %}
+            <p class="subtitle">You haven't created any custom lists yet.</p>
+        {% endif %}
+        <a href="/lists" class="btn-outline" style="margin-top: 15px;">Manage Lists</a>
+    </div>
+    <!-- 🔼 END OF MY LISTS SECTION 🔼 -->
+
     <a href="/movies/log" class="btn-submit">Log a movie</a>
     <a href="/movies" class="btn-outline">My Movie Diary</a>
     <a href="/logout" class="btn-danger">Log Out</a>

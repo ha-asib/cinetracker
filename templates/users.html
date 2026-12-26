@@ -56,6 +56,32 @@
         {% endfor %}
     </div>
 
+    <!-- 🔽 FEATURE 5: USER'S CUSTOM LISTS 🔽 -->
+    {% if is_following or is_me %}
+        <div style="margin-top: 30px; border-top: 1px solid #2e323e; padding-top: 15px;">
+            <h3>{{ user.username }}'s Lists</h3>
+            {% if user_lists %}
+                <ul class="log-list">
+                    {% for lst in user_lists %}
+                        <li class="log-item">
+                            <div class="log-main">
+                                <a href="{{ url_for('list_detail', list_id=lst.list_id) }}" style="font-weight: bold; color: #fff;">
+                                    {{ lst.list_name }}
+                                </a>
+                                {% if lst.description %}
+                                    <p class="subtitle">{{ lst.description }}</p>
+                                {% endif %}
+                            </div>
+                        </li>
+                    {% endfor %}
+                </ul>
+            {% else %}
+                <p class="subtitle">No lists created yet.</p>
+            {% endif %}
+        </div>
+    {% endif %}
+    <!-- 🔼 END USER'S CUSTOM LISTS 🔼 -->
+
     {% endif %}
 </div>
 {% endblock %}

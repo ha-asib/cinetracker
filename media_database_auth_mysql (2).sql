@@ -198,3 +198,35 @@ LEFT JOIN User_Watches uw ON u.username = uw.username
 LEFT JOIN Movies mov ON uw.media_id = mov.media_id
 LEFT JOIN TV_Shows tv ON uw.media_id = tv.media_id
 GROUP BY u.username, u.email;
+
+\-- Feature 8: Episode Comments Table 
+CREATE TABLE IF NOT EXISTS Episode_Comment (
+    comment_id INT AUTO_INCREMENT PRIMARY KEY,
+    episode_id INT NOT NULL,
+    username VARCHAR(100) NOT NULL,
+    comment_text TEXT NOT NULL,
+    created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+    CONSTRAINT fk_epcomment_episode FOREIGN KEY (episode_id) REFERENCES Episodes(episode_id) ON DELETE CASCADE,
+    CONSTRAINT fk_epcomment_user FOREIGN KEY (username) REFERENCES User(username) ON DELETE CASCADE
+    ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
+    
+     -- Feature 5: List Likes Table 
+    CREATE TABLE IF NOT EXISTS List_Like (
+        list_id INT NOT NULL,
+        username VARCHAR(100) NOT NULL,
+        created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+        PRIMARY KEY (list_id, username),
+        CONSTRAINT fk_listlike_list FOREIGN KEY (list_id) REFERENCES User_List(list_id) ON DELETE CASCADE,
+        CONSTRAINT fk\_listlike\_user FOREIGN KEY (username) REFERENCES User(username) ON DELETE CASCADE 
+        ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
+        
+         -- Feature 5: List Comments Table 
+        CREATE TABLE IF NOT EXISTS List_Comment (
+            comment_id INT AUTO_INCREMENT PRIMARY KEY,
+            list_id INT NOT NULL,
+            username VARCHAR(100) NOT NULL,
+            comment_text TEXT NOT NULL,
+            created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+            CONSTRAINT fk_listcomment_list FOREIGN KEY (list_id) REFERENCES User_List(list_id) ON DELETE CASCADE,
+            CONSTRAINT fk_listcomment_user FOREIGN KEY (username) REFERENCES User(username) ON DELETE CASCADE
+            ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;

@@ -1,0 +1,65 @@
+{% extends 'base.html' %}
+
+{% block title %}Search — CineTracker{% endblock %}
+
+{% block content %}
+<div class="wide-card">
+    <div class="list-header">
+        <div>
+            <h2>Search</h2>
+            <p class="subtitle">Find movies by title, genre, director, or search your lists</p>
+        </div>
+    </div>
+
+    {% if error %}
+        <div class="alert alert-error">{{ error }}</div>
+    {% endif %}
+
+    <form method="GET" action="{{ url_for('movie_search') }}" class="auth-form">
+        <div class="form-group">
+            <label for="kind">Search by</label>
+            <select id="kind" name="kind">
+                <option value="title" {{ 'selected' if kind == 'title' }}>Movie title</option>
+                <option value="genre" {{ 'selected' if kind == 'genre' }}>Genre</option>
+                <option value="director" {{ 'selected' if kind == 'director' }}>Director</option>
+                <option value="list" {{ 'selected' if kind == 'list' }}>My lists</option>
+            </select>
+        </div>
+        <div class="form-group">
+            <label for="q">Search</label>
+            <input type="text" id="q" name="q" value="{{ q }}" placeholder="Type to search" required>
+        </div>
+        <button type="submit" class="btn-submit">Search</button>
+    </form>
+
+    {% if q %}
+        {% if results %}
+        <ul class="log-list">
+            {% for r in results %}
+            <li class="log-item">
+                {% if kind == 'list' %}
+                <div class="log-main">
+                    <h3><a href="{{ url_for('list_detail', list_id=r.list_id) }}">{{ r.list_name }}</a></h3>
+                    {% if r.description %}<p class="log-review">{{ r.description }}</p>{% endif %}
+                </div>
+                {% else %}
+                <div class="log-main">
+                    <h3>{{ r.title }}</h3>
+                    <p class="log-meta">
+                        {% if r.director_name %}Directed by {{ r.director_name }}{% endif %}
+                        {% if r.runtime %}· {{ r.runtime }} min{% endif %}
+                        {% if r.genres %}· {{ r.genres }}{% endif %}
+                    </p>
+                </div>
+                {% endif %}
+            </li>
+            {% endfor %}
+        </ul>
+        {% else %}
+        <div class="empty-state">
+            <p>No results found for "{{ q }}".</p>
+        </div>
+        {% endif %}
+    {% endif %}
+</div>
+{% endblock %}
