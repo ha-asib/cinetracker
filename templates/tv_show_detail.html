@@ -64,7 +64,7 @@
                             <p class="subtitle">Your rating</p>
 
                             <div class="episode-stars">
-                                {% for star in range(1, 6) %}
+                                {% for star in range(5,0,-1) %}
                                     <input
                                         type="radio"
                                         id="episode-{{ episode.episode_id }}-star-{{ star }}"
